@@ -69,6 +69,14 @@ public class RasterImageCommand
     public SixelEncoder? Encoder { get; set; }
 
     /// <summary>
+    ///     Gets or sets the size of a character cell in pixels, when known. <see cref="DestinationCells"/> is the
+    ///     image rounded up to whole cells, so a Sixel image usually leaves part of its last column or row unpainted.
+    ///     With this set, those edge cells are blanked just before the image is written, so whatever the terminal
+    ///     showed there earlier does not show through beside it.
+    /// </summary>
+    public Size? CellPixels { get; set; }
+
+    /// <summary>
     ///     Gets or sets whether the image needs to be emitted during the next driver write.
     /// </summary>
     public bool IsDirty { get; set; } = true;

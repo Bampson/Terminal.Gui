@@ -202,6 +202,7 @@ public partial class ImageView
             EncodedKitty = _encodedKitty,
             DestinationCells = sixelDestinationCells,
             Encoder = SixelEncoder,
+            CellPixels = GetActiveResolution (),
             IsDirty = true
         };
 

@@ -1488,6 +1488,61 @@ public class OutputBaseTests
     }
 
     [Fact]
+    public void Write_SixelRasterImage_BlanksPartlyCoveredEdgeCellsBeforeImage ()
+    {
+        AnsiOutput output = new () { UseKittyGraphics = false };
+        IOutputBuffer buffer = output.GetLastBuffer ()!;
+        buffer.SetSize (3, 2);
+
+        const string encodedSixel = "\u001bPIMG\u001b\\";
+
+        // 25 pixels wide in cells 10 wide: the third column is only half painted. 40 high in cells 20 high: whole rows.
+        buffer.AddRasterImage (new RasterImageCommand
+        {
+            Id = "image",
+            Pixels = CreateSolidImage (25, 40, new Color (255, 0, 0)),
+            EncodedSixel = encodedSixel,
+            DestinationCells = new Rectangle (0, 0, 3, 2),
+            CellPixels = new Size (10, 20)
+        });
+
+        output.Write (buffer);
+        string rendered = output.GetLastOutput ();
+
+        int imageIndex = rendered.IndexOf (encodedSixel, StringComparison.Ordinal);
+        Assert.True (imageIndex >= 0);
+
+        // One blank in the last column of each row, written before the image so the image paints over it.
+        Assert.Equal (2, rendered [..imageIndex].Count (c => c == ' '));
+    }
+
+    [Fact]
+    public void Write_SixelRasterImage_FillingItsCells_WritesNoBlanksBeforeImage ()
+    {
+        AnsiOutput output = new () { UseKittyGraphics = false };
+        IOutputBuffer buffer = output.GetLastBuffer ()!;
+        buffer.SetSize (3, 2);
+
+        const string encodedSixel = "\u001bPIMG\u001b\\";
+
+        buffer.AddRasterImage (new RasterImageCommand
+        {
+            Id = "image",
+            Pixels = CreateSolidImage (30, 40, new Color (255, 0, 0)),
+            EncodedSixel = encodedSixel,
+            DestinationCells = new Rectangle (0, 0, 3, 2),
+            CellPixels = new Size (10, 20)
+        });
+
+        output.Write (buffer);
+        string rendered = output.GetLastOutput ();
+
+        int imageIndex = rendered.IndexOf (encodedSixel, StringComparison.Ordinal);
+        Assert.True (imageIndex >= 0);
+        Assert.DoesNotContain (" ", rendered [..imageIndex]);
+    }
+
+    [Fact]
     public void Write_SixelRasterImage_RenderAfterText_SkipsDirtyBlankCellsBeforeRaster ()
     {
         AnsiOutput output = new () { UseKittyGraphics = false };

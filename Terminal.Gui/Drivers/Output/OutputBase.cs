@@ -949,6 +949,12 @@ public abstract class OutputBase
                 }
 
                 int imageId = trackKitty ? GetKittyImageId (command.Id!, rectIndex) : 0;
+
+                if (!UseKittyGraphics)
+                {
+                    BlankSixelEdgeCells (command, visibleCells);
+                }
+
                 SetCursorPositionImpl (visibleCells.X, visibleCells.Y);
                 Write (new StringBuilder (GetRasterImageData (command, visibleCells, pixels, imageId)));
 
@@ -967,6 +973,50 @@ public abstract class OutputBase
             }
 
             command.IsDirty = false;
+        }
+    }
+
+    // A Sixel destination is the image's pixel size rounded up to whole cells, so its last column and last
+    // row are usually only partly painted. Their cells are raster-owned blanks that are never emitted (text
+    // would erase the image), so whatever the terminal showed there before stays visible beside the image.
+    // Blank those edge cells just before the image is written; the image then paints over the part it
+    // covers. Cells inside the edges are wholly covered by the image's opaque pixels and need nothing.
+    private void BlankSixelEdgeCells (RasterImageCommand command, Rectangle visibleCells)
+    {
+        if (command.CellPixels is not { Width: > 0, Height: > 0 } cell || command.Pixels is not { } source)
+        {
+            return;
+        }
+
+        Rectangle destination = command.DestinationCells;
+        bool partRight = visibleCells.Right == destination.Right && source.GetLength (0) < destination.Width * cell.Width;
+        bool partBottom = visibleCells.Bottom == destination.Bottom && source.GetLength (1) < destination.Height * cell.Height;
+
+        if (!partRight && !partBottom)
+        {
+            return;
+        }
+
+        StringBuilder reset = new ();
+        EscSeqUtils.CSI_AppendResetForegroundColor (reset);
+        EscSeqUtils.CSI_AppendResetBackgroundColor (reset);
+
+        // The bottom row, when blanked, already takes the right column's last cell.
+        int rightRows = partBottom ? visibleCells.Bottom - 1 : visibleCells.Bottom;
+
+        for (int row = visibleCells.Y; partRight && row < rightRows; row++)
+        {
+            if (!SetCursorPositionImpl (visibleCells.Right - 1, row))
+            {
+                return;
+            }
+
+            Write (new StringBuilder ().Append (reset).Append (' '));
+        }
+
+        if (partBottom && SetCursorPositionImpl (visibleCells.X, visibleCells.Bottom - 1))
+        {
+            Write (new StringBuilder ().Append (reset).Append (' ', visibleCells.Width));
         }
     }
 
