@@ -1517,6 +1517,51 @@ public class OutputBaseTests
     }
 
     [Fact]
+    public void Write_SixelRasterImage_SplitByClip_CutsFragmentsOnCellBoundaries ()
+    {
+        AnsiOutput output = new () { UseKittyGraphics = false };
+        IOutputBuffer buffer = output.GetLastBuffer ()!;
+        buffer.SetSize (3, 2);
+
+        // 25 by 37 pixels in cells of 10 by 20: the first cell row is pixel rows 0-19 (red), the second 20-36 (blue).
+        var pixels = new Color [25, 37];
+
+        for (var x = 0; x < 25; x++)
+        {
+            for (var y = 0; y < 37; y++)
+            {
+                pixels [x, y] = y < 20 ? new Color (255, 0, 0) : new Color (0, 0, 255);
+            }
+        }
+
+        // A view over the last cell of the second row splits the image into the first row and the rest of the second.
+        Region clip = new (new Rectangle (0, 0, 3, 2));
+        clip.Exclude (new Rectangle (2, 1, 1, 1));
+        buffer.Clip = clip;
+
+        buffer.AddRasterImage (new RasterImageCommand
+        {
+            Id = "image",
+            Pixels = pixels,
+            DestinationCells = new Rectangle (0, 0, 3, 2),
+            CellPixels = new Size (10, 20)
+        });
+
+        output.Write (buffer);
+        string rendered = output.GetLastOutput ();
+
+        // Each fragment is its own Sixel: its raster attributes give its size, its palette the colours it holds.
+        List<string> sixels = rendered.Split ("\u001bP").Skip (1).Select (s => s [..s.IndexOf ("\u001b\\", StringComparison.Ordinal)]).ToList ();
+        Assert.Equal (2, sixels.Count);
+        Assert.Contains ("\"1;1;25;20", sixels [0]);
+        Assert.Contains ("#0;2;100;0;0", sixels [0]);
+        Assert.DoesNotContain ("0;0;100", sixels [0]);
+        Assert.Contains ("\"1;1;20;17", sixels [1]);
+        Assert.Contains ("#0;2;0;0;100", sixels [1]);
+        Assert.DoesNotContain ("100;0;0", sixels [1]);
+    }
+
+    [Fact]
     public void Write_SixelRasterImage_FillingItsCells_WritesNoBlanksBeforeImage ()
     {
         AnsiOutput output = new () { UseKittyGraphics = false };

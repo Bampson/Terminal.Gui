@@ -943,7 +943,8 @@ public abstract class OutputBase
 
             foreach (Rectangle visibleCells in visibleRects)
             {
-                if (!TryCropRasterImagePixels (command.Pixels!, command.DestinationCells, visibleCells, out Color [,] pixels))
+                if (!TryCropRasterImagePixels (command.Pixels!, command.DestinationCells, visibleCells, out Color [,] pixels,
+                                               UseKittyGraphics ? null : command.CellPixels))
                 {
                     continue;
                 }
@@ -1182,7 +1183,8 @@ public abstract class OutputBase
 
             foreach (Rectangle visibleCells in GetVisibleRasterCellRectangles (command))
             {
-                if (!TryCropRasterImagePixels (sourcePixels, command.DestinationCells, visibleCells, out Color [,] pixels))
+                if (!TryCropRasterImagePixels (sourcePixels, command.DestinationCells, visibleCells, out Color [,] pixels,
+                                               UseKittyGraphics ? null : command.CellPixels))
                 {
                     continue;
                 }
@@ -1263,10 +1265,17 @@ public abstract class OutputBase
         }
     }
 
+    // The part of the image under the visible cells. Kitty scales whatever it is sent into the cells it is given,
+    // so there a fragment is the matching proportion of the image. Sixel draws pixel for pixel in cells of
+    // cellPixels, and the image is usually a little shorter and narrower than its whole cells: a fragment ending
+    // inside the destination cut by proportion would end a few pixels short of its last cell, leaving a strip of
+    // whatever the terminal showed there before (a line across the picture where a view above it splits it), and
+    // the fragment after it would start that much too early. With cellPixels the cut falls on the cell boundary.
     private static bool TryCropRasterImagePixels (Color [,] source,
                                                  Rectangle destinationCells,
                                                  Rectangle visibleCells,
-                                                 out Color [,] pixels)
+                                                 out Color [,] pixels,
+                                                 Size? cellPixels = null)
     {
         pixels = source;
 
@@ -1283,10 +1292,22 @@ public abstract class OutputBase
             return false;
         }
 
-        int xStart = ScaleCellOffsetToPixels (visibleCells.X - destinationCells.X, destinationCells.Width, sourceWidth);
-        int xEnd = ScaleCellOffsetToPixels (visibleCells.Right - destinationCells.X, destinationCells.Width, sourceWidth);
-        int yStart = ScaleCellOffsetToPixels (visibleCells.Y - destinationCells.Y, destinationCells.Height, sourceHeight);
-        int yEnd = ScaleCellOffsetToPixels (visibleCells.Bottom - destinationCells.Y, destinationCells.Height, sourceHeight);
+        int xStart, xEnd, yStart, yEnd;
+
+        if (cellPixels is { Width: > 0, Height: > 0 } cell)
+        {
+            xStart = (visibleCells.X - destinationCells.X) * cell.Width;
+            xEnd = (visibleCells.Right - destinationCells.X) * cell.Width;
+            yStart = (visibleCells.Y - destinationCells.Y) * cell.Height;
+            yEnd = (visibleCells.Bottom - destinationCells.Y) * cell.Height;
+        }
+        else
+        {
+            xStart = ScaleCellOffsetToPixels (visibleCells.X - destinationCells.X, destinationCells.Width, sourceWidth);
+            xEnd = ScaleCellOffsetToPixels (visibleCells.Right - destinationCells.X, destinationCells.Width, sourceWidth);
+            yStart = ScaleCellOffsetToPixels (visibleCells.Y - destinationCells.Y, destinationCells.Height, sourceHeight);
+            yEnd = ScaleCellOffsetToPixels (visibleCells.Bottom - destinationCells.Y, destinationCells.Height, sourceHeight);
+        }
 
         xStart = Math.Clamp (xStart, 0, sourceWidth);
         xEnd = Math.Clamp (xEnd, xStart, sourceWidth);
